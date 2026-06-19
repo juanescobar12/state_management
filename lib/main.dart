@@ -1,8 +1,79 @@
+//https://github.com/juanescobar12/state_management
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class MortgageProvider extends ChangeNotifier {
+  double amount = 100000;
+  int years = 30;
+  double rate = 0.035;
+
+  MortgageProvider() {
+    loadData();
+  }
+
+  Future<void> loadData() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    amount = prefs.getDouble('amount') ?? 100000;
+    years = prefs.getInt('years') ?? 30;
+    rate = prefs.getDouble('rate') ?? 0.035;
+
+    notifyListeners();
+  }
+  Future<void> saveData() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    await prefs.setDouble('amount', amount);
+    await prefs.setInt('years', years);
+    await prefs.setDouble('rate', rate);
+  }
+
+  void updateMortgage({
+    required double newAmount,
+    required int newYears,
+    required double newRate,
+}) {
+    amount = newAmount;
+    years = newYears;
+    rate = newRate;
+
+    saveData();
+    notifyListeners();
+  }
+
+  double monthlyPayment() {
+    double mRate = rate / 12;
+
+    double temp = pow((1/ (1 + mRate)), years * 12,).toDouble();
+
+    return amount * mRate / (1 - temp);
+  }
+
+  double totalPayment() {
+    return monthlyPayment() * years * 12;
+  }
+
+  String formattedAmount() =>
+      "\$${amount.toStringAsFixed(2)}";
+
+  String formattedRate() =>
+      "${(rate * 100).toStringAsFixed(2)}%";
+
+  String formattedMonthlyPayment() =>
+      "\$${monthlyPayment().toStringAsFixed(2)}";
+
+  String formattedTotalPayment() =>
+      "\$${totalPayment().toStringAsFixed(2)}";
+}
 
 void main() {
-  runApp(const MortgageApp());
+  runApp(
+    ChangeNotifierProvider(create: (_) => MortgageProvider(),
+    child: const MortgageApp(),
+    ),
+  );
 }
 
 class MortgageApp extends StatelessWidget {
@@ -13,57 +84,16 @@ class MortgageApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Mortgage Calculator',
-      home: MortgageDisplayScreen(),
+      home: const MortgageDisplayScreen(),
     );
-  }
-}
-
-class Mortgage {
-  double amount;
-  int years;
-  double rate;
-
-  Mortgage({
-    this.amount = 100000,
-    this.years = 30,
-    this.rate = 0.035,
-  });
-
-  double monthlyPayment() {
-    double mRate = rate / 12;
-
-    double temp = pow(
-      (1 / (1 + mRate)),
-      years * 12,
-    ).toDouble();
-
-    return amount * mRate / (1 - temp);
-  }
-
-  double totalPayment() {
-    return monthlyPayment() * years * 12;
-  }
-
-  String formattedAmount() {
-    return "\$${amount.toStringAsFixed(2)}";
-  }
-
-  String formattedRate() {
-    return "${(rate * 100).toStringAsFixed(2)}%";
-  }
-
-  String formattedMonthlyPayment() {
-    return "\$${monthlyPayment().toStringAsFixed(2)}";
-  }
-
-  String formattedTotalPayment() {
-    return "\$${totalPayment().toStringAsFixed(2)}";
   }
 }
 
 // Screen 1
 
 class MortgageDisplayScreen extends StatefulWidget {
+  const MortgageDisplayScreen({super.key});
+
   @override
   State<MortgageDisplayScreen> createState() =>
       _MortgageDisplayScreenState();
@@ -71,8 +101,6 @@ class MortgageDisplayScreen extends StatefulWidget {
 
 class _MortgageDisplayScreenState
     extends State<MortgageDisplayScreen> {
-  Mortgage mortgage = Mortgage();
-
   bool acceptedTerms = false;
 
   void _showTermsDialog() {
@@ -97,20 +125,14 @@ class _MortgageDisplayScreenState
     );
   }
 
-  Future<void> _modifyData() async {
-    final result = await Navigator.push(
+  void _modifyData() {
+    Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) =>
-            MortgageEditScreen(mortgage: mortgage),
+            const MortgageEditScreen(),
       ),
     );
-
-    if (result != null && result is Mortgage) {
-      setState(() {
-        mortgage = result;
-      });
-    }
   }
 
   Widget infoRow(String label, String value) {
@@ -135,6 +157,8 @@ class _MortgageDisplayScreenState
 
   @override
   Widget build(BuildContext context) {
+    final mortgage = Provider.of<MortgageProvider>(context);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text("Mortgage Calculator"),
@@ -145,29 +169,12 @@ class _MortgageDisplayScreenState
           children: [
             infoRow("Amount", mortgage.formattedAmount()),
             infoRow("Years", mortgage.years.toString()),
-            infoRow(
-              "Interest Rate",
-              mortgage.formattedRate(),
-            ),
-
-            const Divider(
-              thickness: 3,
-            ),
-
-            infoRow(
-              "Monthly Payment",
-              mortgage.formattedMonthlyPayment(),
-            ),
-
-            infoRow(
-              "Total Payment",
-              mortgage.formattedTotalPayment(),
-            ),
-
+            infoRow("Interest Rate", mortgage.formattedRate()),
+            const Divider(thickness: 3),
+            infoRow("Monthly Payment", mortgage.formattedMonthlyPayment()),
+            infoRow("Total Payment", mortgage.formattedTotalPayment()),
             CheckboxListTile(
-              title: const Text(
-                "Terms and Conditions",
-              ),
+              title: const Text("Terms and Conditions"),
               value: acceptedTerms,
               onChanged: (value) {
                 setState(() {
@@ -195,12 +202,7 @@ class _MortgageDisplayScreenState
 
 //screen 2
 class MortgageEditScreen extends StatefulWidget {
-  final Mortgage mortgage;
-
-  const MortgageEditScreen({
-    super.key,
-    required this.mortgage,
-  });
+  const MortgageEditScreen({super.key});
 
   @override
   State<MortgageEditScreen> createState() =>
@@ -220,12 +222,18 @@ class _MortgageEditScreenState
   void initState() {
     super.initState();
 
+    final mortgage =
+      Provider.of<MortgageProvider>(
+        context,
+        listen: false,
+      );
+
     amountController = TextEditingController(
-      text: widget.mortgage.amount.toStringAsFixed(2),
+      text: mortgage.amount.toStringAsFixed(2),
     );
 
-    selectedYears = widget.mortgage.years;
-    selectedRate = widget.mortgage.rate;
+    selectedYears = mortgage.years;
+    selectedRate = mortgage.rate;
 
     for (double i = 2.0; i <= 15.0; i += 0.25) {
       rates.add(
@@ -237,18 +245,16 @@ class _MortgageEditScreenState
   }
 
   void done() {
-    Mortgage updatedMortgage = Mortgage(
-      amount:
-      double.tryParse(amountController.text) ??
-          100000,
-      years: selectedYears,
-      rate: selectedRate,
+    Provider.of<MortgageProvider>(
+      context,
+      listen: false,
+    ).updateMortgage(
+        newAmount: double.tryParse(amountController.text) ?? 100000,
+        newYears: selectedYears,
+        newRate: selectedRate,
     );
 
-    Navigator.pop(
-      context,
-      updatedMortgage,
-    );
+    Navigator.pop(context);
   }
 
   @override
